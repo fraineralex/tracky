@@ -1,3 +1,4 @@
+import { storedHeightInCentimeters } from '~/lib/utils'
 import { MenuItem } from '../_components/menu-item'
 import { ACTIVITY_LEVELS, SUPPORT_EMAIL } from '~/constants'
 import { BriefcaseMedical, Info, Mail } from 'lucide-react'
@@ -84,11 +85,14 @@ export async function SettingItems({ dictionary }: SettingItemsProps) {
 						label={t.fields.height}
 						attr={{
 							name: 'height',
-							label: t.fields.height,
+							label: t.fields.height + ' (cm)',
 							type: 'number',
 							placeholder: t.placeholders.enterHeight,
-							value:
-								userMetadata.height[userMetadata.height.length - 1]?.value ?? 0
+							value: Math.round(
+								storedHeightInCentimeters(
+									userMetadata.height.at(-1)?.value ?? 0
+								)
+							)
 						}}
 					/>
 					<MenuItem
