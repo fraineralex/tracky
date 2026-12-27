@@ -4,6 +4,7 @@ import { auth } from '@clerk/nextjs/server'
 import { z } from 'zod'
 import { GOAL_FACTORS } from '~/constants'
 import { calculateBodyFat, round } from '~/lib/calculations'
+import { encodeOnboardingHeight } from '~/lib/onboarding'
 import { markOnboardingComplete, saveUserProfile } from '~/server/user-profile'
 import { type UserProfile } from '~/types/profile'
 
@@ -24,6 +25,7 @@ const OnboardingSchema = z.object({
 	),
 	height: z.coerce
 		.number({ required_error: 'Please enter your height' })
+		.int()
 		.positive()
 		.max(300),
 	weights: z.coerce
@@ -38,7 +40,7 @@ const OnboardingSchema = z.object({
 	}),
 	weightUnit: z.enum(['lb', 'kg']).optional().default('lb'),
 	heightUnit: z.enum(['cm', 'ft', 'm']).optional().default('ft'),
-	heightDecimal: z.coerce.number().positive().optional()
+	heightDecimal: z.coerce.number().int().min(0).max(99).default(0)
 })
 
 export const completeOnboarding = async (formData: FormData) => {
@@ -69,18 +71,15 @@ export const completeOnboarding = async (formData: FormData) => {
 		}
 	}
 
-	if (validatedFields.data.heightUnit != 'ft') {
-		const heightMt =
-			Number(
-				`${validatedFields.data.height}.${validatedFields.data.heightDecimal ?? 1}`
-			) / (validatedFields.data.heightUnit === 'cm' ? 100 : 1)
-
-		validatedFields.data.height = round(heightMt * 3.28084, 2)
-	} else {
-		validatedFields.data.height = Number(
-			`${validatedFields.data.height}.${validatedFields.data.heightDecimal ?? 1}`
-		)
+	const { height, heightDecimal, heightUnit } = validatedFields.data
+	if (heightUnit === 'ft' && (height > 8 || heightDecimal > 11)) {
+		return { message: 'Enter a valid height.', success: false }
 	}
+	validatedFields.data.height = encodeOnboardingHeight(
+		height,
+		heightDecimal,
+		heightUnit
+	)
 
 	if (validatedFields.data.weightUnit === 'lb') {
 		validatedFields.data.weights = Math.floor(
