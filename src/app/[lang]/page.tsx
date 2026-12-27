@@ -1,5 +1,6 @@
 import { type Metadata } from 'next'
 import Image from 'next/image'
+import Link from 'next/link'
 import {
 	ArrowDown,
 	BookOpen,
@@ -8,7 +9,7 @@ import {
 	Utensils
 } from 'lucide-react'
 import { GetStartedButton } from '~/components/landing/get-started'
-import { type Locale } from '~/i18n-config'
+import { pathWithLocale, type Locale } from '~/i18n-config'
 
 const copy = {
 	en: {
@@ -16,6 +17,7 @@ const copy = {
 		intro:
 			'Tell Tracky what you ate or how you trained. Keep meals, workouts and nutrition trends together in your daily diary.',
 		preview: 'See an example',
+		demo: 'Try the demo',
 		example: 'Example diary',
 		today: 'Today',
 		prompt: 'I had chicken, rice and beans for lunch.',
@@ -41,6 +43,7 @@ const copy = {
 		intro:
 			'Cuéntale a Tracky qué comiste o cómo entrenaste. Reúne tus comidas, rutinas y tendencias de nutrición en tu diario.',
 		preview: 'Ver un ejemplo',
+		demo: 'Probar la demo',
 		example: 'Diario de ejemplo',
 		today: 'Hoy',
 		prompt: 'Almorcé pollo, arroz y habichuelas.',
@@ -128,6 +131,12 @@ export default async function HomePage({
 					</p>
 					<div className='mt-7 flex flex-wrap items-center gap-x-5 gap-y-3'>
 						<GetStartedButton />
+						<Link
+							href={pathWithLocale('/demo', lang)}
+							className='inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4'
+						>
+							{t.demo}
+						</Link>
 						<a
 							href='#example'
 							className='inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#d9f3a4] underline underline-offset-4'
