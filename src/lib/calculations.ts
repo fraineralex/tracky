@@ -222,15 +222,17 @@ function findValueAtDate<T>(
 	date: Date,
 	defaultValue: T
 ): T {
-	if (metrics.length === 0) return defaultValue
-	if (metrics.length === 1) return metrics[0]?.value ?? defaultValue
-
-	return (
-		metrics
-			.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-			.find(m => new Date(m.date).getTime() <= date.getTime())?.value ??
-		defaultValue
-	)
+	const requestedTime = date.getTime()
+	let latestTime = -Infinity
+	let value = defaultValue
+	for (const metric of metrics) {
+		const measuredTime = new Date(metric.date).getTime()
+		if (measuredTime <= requestedTime && measuredTime >= latestTime) {
+			latestTime = measuredTime
+			value = metric.value
+		}
+	}
+	return value
 }
 
 function calculateHeightInMeters(height: number): number {

@@ -89,9 +89,7 @@ describe('calculateNutritionalNeeds', () => {
 		expect(needs.calories.consumed).toBe(0)
 
 		const macroCalories =
-			needs.protein.needed * 4 +
-			needs.carbs.needed * 4 +
-			needs.fats.needed * 9
+			needs.protein.needed * 4 + needs.carbs.needed * 4 + needs.fats.needed * 9
 		expect(macroCalories).toBeGreaterThanOrEqual(needs.calories.needed - 15)
 		expect(macroCalories).toBeLessThanOrEqual(needs.calories.needed + 15)
 	})
@@ -177,6 +175,27 @@ describe('calculateAdjustedDay', () => {
 })
 
 describe('computeDailyUserStats', () => {
+	it('uses the most recent measurement on or before the date without reordering history', () => {
+		const weights = [...baseUser.weights].reverse()
+		const date = new Date('2024-07-01')
+		const stats = computeDailyUserStats({ ...baseUser, weights, date })
+		expect(stats).toEqual(
+			computeDailyUserStats({ ...baseUser, weights: weights.slice(0, 1), date })
+		)
+		expect(weights).toEqual([...baseUser.weights].reverse())
+	})
+
+	it('ignores a single measurement dated after the requested date', () => {
+		const date = new Date('2023-12-31')
+		expect(
+			computeDailyUserStats({
+				...baseUser,
+				weights: baseUser.weights.slice(0, 1),
+				date
+			})
+		).toEqual(computeDailyUserStats({ ...baseUser, weights: [], date }))
+	})
+
 	it('uses historical metrics for the requested date', () => {
 		const stats = computeDailyUserStats({
 			...baseUser,
