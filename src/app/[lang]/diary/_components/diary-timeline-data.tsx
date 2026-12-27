@@ -6,19 +6,27 @@ import {
 	exerciseCategory,
 	food
 } from '~/server/db/schema'
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, gte, lt } from 'drizzle-orm'
 import { currentUser } from '@clerk/nextjs/server'
 import { resolveUserProfile } from '~/server/user-profile'
 import { type DiaryEntry } from '~/types/diary'
 import { DiaryTimelineSkeletonUI } from './skeletons'
-import { format } from 'date-fns'
+import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card'
 import { type DailyUserStats } from '~/types'
 import { computeDailyUserStats } from '~/lib/calculations'
 import { formatHeight } from '~/lib/utils'
 import { getDictionary } from '~/get-dictionary'
 import { type Locale, i18n } from '~/i18n-config'
 
-export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
+export async function DiaryTimelineData({
+	lang,
+	start,
+	end
+}: {
+	lang?: Locale
+	start: Date
+	end: Date
+}) {
 	const user = await currentUser()
 	if (!user) return <DiaryTimelineSkeletonUI />
 	const userMetadata = await resolveUserProfile(user.id, user.publicMetadata)
@@ -29,6 +37,7 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 
 	const fetchMeals = db
 		.select({
+			id: consumption.id,
 			portion: consumption.portion,
 			createdAt: consumption.createdAt,
 			servingSize: food.servingSize,
@@ -42,12 +51,18 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 		})
 		.from(consumption)
 		.innerJoin(food, eq(consumption.foodId, food.id))
-		.where(and(eq(consumption.userId, user.id)))
+		.where(
+			and(
+				eq(consumption.userId, user.id),
+				gte(consumption.createdAt, start),
+				lt(consumption.createdAt, end)
+			)
+		)
 		.orderBy(desc(consumption.createdAt))
-		.limit(50)
 
 	const fetchExercise = db
 		.select({
+			id: exercise.id,
 			burned: exercise.energyBurned,
 			duration: exercise.duration,
 			diaryGroup: exercise.diaryGroup,
@@ -57,9 +72,14 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 		})
 		.from(exercise)
 		.innerJoin(exerciseCategory, eq(exercise.categoryId, exerciseCategory.id))
-		.where(eq(exercise.userId, user.id))
+		.where(
+			and(
+				eq(exercise.userId, user.id),
+				gte(exercise.createdAt, start),
+				lt(exercise.createdAt, end)
+			)
+		)
 		.orderBy(desc(exercise.createdAt))
-		.limit(50)
 
 	const fetchFood = db
 		.select({
@@ -72,9 +92,14 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 			createdAt: food.createdAt
 		})
 		.from(food)
-		.where(eq(food.userId, user.id))
+		.where(
+			and(
+				eq(food.userId, user.id),
+				gte(food.createdAt, start),
+				lt(food.createdAt, end)
+			)
+		)
 		.orderBy(desc(food.createdAt))
-		.limit(50)
 
 	const [meals, exercises, foodRegistries] = await Promise.all([
 		fetchMeals,
@@ -85,6 +110,7 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 	const userDailyResume: Record<string, DailyUserStats> = {}
 	const entryMeals: DiaryEntry[] = meals.map(
 		({
+			id,
 			portion,
 			createdAt,
 			servingSize,
@@ -106,7 +132,7 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 
 			const fatsConsumed = (Number(portion) / Number(servingSize)) * Number(fat)
 
-			const date = format(createdAt, 'MMMM do, yyyy')
+			const date = createdAt.toISOString().slice(0, 10)
 			const userResumeDay = userDailyResume[date]
 			if (userResumeDay) {
 				userResumeDay.calories.consumed += calories
@@ -129,6 +155,7 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 			const displayTitle = locale === 'es' && titleEs ? titleEs : title
 
 			return {
+				id,
 				type: 'meal',
 				createdAt,
 				title: displayTitle,
@@ -144,8 +171,8 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 	)
 
 	const entryExercises: DiaryEntry[] = exercises.map(
-		({ title, burned, createdAt, duration, diaryGroup, effort }) => {
-			const date = format(createdAt, 'MMMM do, yyyy')
+		({ id, title, burned, createdAt, duration, diaryGroup, effort }) => {
+			const date = createdAt.toISOString().slice(0, 10)
 			const userResumeDay = userDailyResume[date]
 			if (userResumeDay) {
 				userResumeDay.exercise.burned += Number(burned)
@@ -160,6 +187,7 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 				userDailyResume[date] = nutritionMetrics
 			}
 			return {
+				id,
 				type: 'exercise',
 				createdAt,
 				title,
@@ -256,13 +284,51 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 		...entryMeals,
 		...entryExercises,
 		...foodEntries,
-		...metadataEntries
+		...metadataEntries.filter(
+			entry => entry.createdAt >= start && entry.createdAt < end
+		)
 	].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
 
+	const spanish = locale === 'es'
+	const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })
+	const totals = [
+		[
+			spanish ? 'Días con registros' : 'Days logged',
+			Object.keys(userDailyResume).length
+		],
+		[spanish ? 'Comidas' : 'Meals', meals.length],
+		[spanish ? 'Entrenamientos' : 'Workouts', exercises.length],
+		[
+			spanish ? 'Minutos de ejercicio' : 'Exercise minutes',
+			exercises.reduce((minutes, row) => minutes + Number(row.duration), 0)
+		]
+	] as const
+
 	return (
-		<DiaryTimeline
-			diaryEntries={diaryEntries}
-			userDailyResume={userDailyResume}
-		/>
+		<div className='space-y-8'>
+			<Card>
+				<CardHeader>
+					<CardTitle>
+						{spanish ? 'Resumen semanal' : 'Weekly summary'}
+					</CardTitle>
+				</CardHeader>
+				<CardContent>
+					<dl className='grid grid-cols-2 gap-4 sm:grid-cols-4'>
+						{totals.map(([label, value]) => (
+							<div key={label}>
+								<dt className='text-sm text-muted-foreground'>{label}</dt>
+								<dd className='mt-1 text-2xl font-semibold tabular-nums'>
+									{number.format(value)}
+								</dd>
+							</div>
+						))}
+					</dl>
+				</CardContent>
+			</Card>
+			<DiaryTimeline
+				diaryEntries={diaryEntries}
+				userDailyResume={userDailyResume}
+			/>
+		</div>
 	)
 }

@@ -15,12 +15,14 @@ import { useDictionary } from '~/components/providers/dictionary-provider'
 
 export function Header({
 	availableDates,
+	formatDate,
 	selectedTypes,
 	setSelectedTypes,
 	setSelectedDate,
 	setSelectedDiaryGroup
 }: {
 	availableDates: string[]
+	formatDate: (date: string) => string
 	selectedTypes: EntryType[]
 	setSelectedTypes: (entryType: EntryType[]) => void
 	setSelectedDate: (date: string) => void
@@ -51,7 +53,7 @@ export function Header({
 			<div className='flex flex-wrap gap-6'>
 				<div className='flex-grow space-y-2'>
 					<h3 className='mb-2 text-sm font-medium'>{t.entryTypes}</h3>
-					<div className='flex gap-2 md:flex-wrap'>
+					<div className='flex flex-wrap gap-2'>
 						{(['meal', 'exercise', 'food', 'updates'] as const).map(type => (
 							<Button
 								key={type}
@@ -76,7 +78,7 @@ export function Header({
 							<SelectItem value='all'>{t.allDates}</SelectItem>
 							{availableDates.map(date => (
 								<SelectItem key={date} value={date}>
-									{date}
+									{formatDate(date)}
 								</SelectItem>
 							))}
 						</SelectContent>
