@@ -11,6 +11,7 @@ import {
 import { google } from '@ai-sdk/google'
 import { z } from 'zod'
 import { Buffer } from 'node:buffer'
+import { randomUUID } from 'node:crypto'
 import { db } from '~/server/db'
 import {
 	consumption,
@@ -22,7 +23,7 @@ import {
 } from '~/server/db/schema'
 import { getMealCategoryFromTime } from '~/lib/utils'
 import { calculateAge, calculateEnergyBurned } from '~/lib/calculations'
-import { desc, ilike } from 'drizzle-orm'
+import { and, desc, eq, ilike, isNull, or } from 'drizzle-orm'
 import { revalidatePath, updateTag } from 'next/cache'
 import { type SuccessLogData, type TrakedField } from '~/types'
 import { resolveUserProfile } from '~/server/user-profile'
@@ -54,13 +55,21 @@ const GEMINI_MODELS = [
 	'gemini-3-pro-preview'
 ] as const
 
-const imageUrlPattern = /^data:(?<mime>[^;]+);base64,(?<data>.+)$/
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const imageUrlPattern =
+	/^data:(?<mime>image\/(?:jpeg|png|webp));base64,(?<data>[A-Za-z0-9+/]+={0,2})$/
 
-const decodeBase64Image = (dataUrl: string) => {
+const decodeBase64Image = (dataUrl: string, mimeType: string) => {
+	if (
+		typeof dataUrl !== 'string' ||
+		dataUrl.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 32
+	)
+		return null
 	const match = imageUrlPattern.exec(dataUrl)
-	if (!match?.groups?.data) return null
+	if (!match?.groups?.data || match.groups.mime !== mimeType) return null
 	try {
-		return Buffer.from(match.groups.data, 'base64')
+		const buffer = Buffer.from(match.groups.data, 'base64')
+		return buffer.length > 0 && buffer.length <= MAX_IMAGE_BYTES ? buffer : null
 	} catch (error) {
 		console.error('Unable to decode base64 image', error)
 		return null
@@ -100,7 +109,10 @@ const toCoreMessages = (
 			if (message.content) {
 				content.push({ type: 'text', text: message.content })
 			}
-			const buffer = decodeBase64Image(message.image.dataUrl)
+			const buffer = decodeBase64Image(
+				message.image.dataUrl,
+				message.image.mimeType
+			)
 			if (buffer) {
 				content.push({
 					type: 'image',
@@ -297,6 +309,8 @@ const MultiIntentSchema = z.object({
 	)
 })
 
+export type ReviewEntry = z.infer<typeof MultiIntentSchema>['entries'][number]
+
 type GenerationFailureReason = 'timeout' | 'unrecognized' | 'unknown'
 
 const classifyGenerationError = (error: unknown): GenerationFailureReason => {
@@ -371,12 +385,15 @@ type SelectedFoodRow = {
 }
 
 const findFoodByName = async (
-	name: string
+	name: string,
+	userId: string
 ): Promise<SelectedFoodRow | undefined> => {
 	const result = await db
 		.select(selectFoodFields)
 		.from(food)
-		.where(ilike(food.name, `%${name}%`))
+		.where(
+			and(eq(food.name, name), or(isNull(food.userId), eq(food.userId, userId)))
+		)
 		.orderBy(desc(food.createdAt))
 		.limit(1)
 	return result[0] as SelectedFoodRow | undefined
@@ -489,19 +506,6 @@ export async function logHealthAI(
 		options?.locale && i18n.locales.includes(options.locale)
 			? options.locale
 			: i18n.defaultLocale
-	const dictionary = await getDictionary(locale)
-	const successLogLabels: SuccessLogLabels = {
-		consumptionAdded: dictionary.aiChat.successMessages.consumptionAdded,
-		exerciseAdded: dictionary.aiChat.successMessages.exerciseAdded,
-		calories: dictionary.common.nutrition.calories,
-		protein: dictionary.common.nutrition.protein,
-		carbs: dictionary.common.nutrition.carbs,
-		fats: dictionary.common.nutrition.fats,
-		energyBurned: dictionary.exercise.form.energyBurned,
-		duration: dictionary.exercise.form.duration,
-		effortLevel: dictionary.exercise.form.effortLevel
-	}
-
 	const latestUserMessage = [...messages]
 		.reverse()
 		.find(message => message.role === 'user')
@@ -568,9 +572,78 @@ export async function logHealthAI(
 		return responseMessages
 	}
 
-	const clientTime = latestUserMessage?.clientTime
-		? new Date(latestUserMessage.clientTime)
-		: new Date()
+	const clientTime = latestUserMessage?.clientTime ?? new Date().toISOString()
+	const proposals = parsed.data.entries.slice(0, 12).map(entry => ({
+		id: randomUUID(),
+		clientTime,
+		entry:
+			entry.intent === 'consumption'
+				? {
+						...entry,
+						portion:
+							entry.portion && entry.portion > 0
+								? entry.portion
+								: estimatePortionInGrams(entry.foodName ?? '')
+					}
+				: entry
+	}))
+	return [
+		...responseMessages,
+		{
+			role: 'assistant',
+			content:
+				proposals.length === 0
+					? locale === 'es'
+						? 'No encontré entradas para revisar.'
+						: 'No entries to review.'
+					: '',
+			proposals
+		}
+	]
+}
+
+export async function confirmAIEntry(
+	proposal: { id: string; clientTime: string; entry: ReviewEntry },
+	locale: Locale
+): Promise<{ saved: boolean; messages: Message[] }> {
+	const user = await currentUser()
+	const request = z
+		.object({
+			id: z.string().uuid(),
+			clientTime: z.string().datetime({ offset: true }),
+			entry: MultiIntentSchema.shape.entries.element
+		})
+		.safeParse(proposal)
+	if (!user || !request.success) return { saved: false, messages: [] }
+
+	const userId = user.id
+	const { id, entry } = request.data
+	const isValidAmount = (amount: number | null, maximum: number) =>
+		amount !== null &&
+		Number.isFinite(amount) &&
+		amount > 0 &&
+		amount <= maximum
+	if (
+		(entry.intent === 'consumption' && !isValidAmount(entry.portion, 10000)) ||
+		(entry.intent === 'exercise' && !isValidAmount(entry.duration, 1440))
+	)
+		return { saved: false, messages: [] }
+
+	const clientTime = new Date(request.data.clientTime)
+	const dictionary = await getDictionary(locale === 'es' ? 'es' : 'en')
+	const responseMessages: Message[] = []
+	const successLogLabels: SuccessLogLabels = {
+		consumptionAdded: dictionary.aiChat.successMessages.consumptionAdded,
+		exerciseAdded: dictionary.aiChat.successMessages.exerciseAdded,
+		calories: dictionary.common.nutrition.calories,
+		protein: dictionary.common.nutrition.protein,
+		carbs: dictionary.common.nutrition.carbs,
+		fats: dictionary.common.nutrition.fats,
+		energyBurned: dictionary.exercise.form.energyBurned,
+		duration: dictionary.exercise.form.duration,
+		effortLevel: dictionary.exercise.form.effortLevel
+	}
+
 	const profile = await resolveUserProfile(user.id, user.publicMetadata)
 	const weightsHistory = profile?.weights
 	const heightHistory = profile?.height
@@ -589,17 +662,18 @@ export async function logHealthAI(
 	let shouldRevalidateConsumption = false
 	let shouldRevalidateExercise = false
 
-	for (const entry of parsed.data.entries) {
+	let saved = false
+	const persistEntry = async () => {
 		if (entry.intent === 'food') {
 			if (!hasCompleteMacros(entry.macrosPer100g)) {
 				errorMessages.push(
 					`Unable to register ${entry.name} because nutritional data was incomplete.`
 				)
-				continue
+				return
 			}
 
 			try {
-				const existing = await findFoodByName(entry.name)
+				const existing = await findFoodByName(entry.name, userId)
 				if (!existing) {
 					await db
 						.insert(food)
@@ -616,20 +690,21 @@ export async function logHealthAI(
 					}
 					shouldRevalidateFood = true
 				}
+				saved = true
 			} catch (error) {
 				console.error('Error inserting AI food:', error)
 				errorMessages.push(
 					`Unable to register ${entry.name}. Please try again.`
 				)
 			}
-			continue
+			return
 		}
 
 		if (entry.intent === 'consumption') {
 			const foodName = entry.foodName?.trim()
 			if (!foodName) {
 				errorMessages.push('Please provide the name of the food.')
-				continue
+				return
 			}
 
 			const portion =
@@ -640,7 +715,7 @@ export async function logHealthAI(
 
 			try {
 				let resolvedFood: SelectedFoodRow | null =
-					(await findFoodByName(foodName)) ?? null
+					(await findFoodByName(foodName, userId)) ?? null
 				if (!resolvedFood) {
 					resolvedFood = await createFoodIfPossible(
 						foodName,
@@ -660,10 +735,11 @@ export async function logHealthAI(
 					errorMessages.push(
 						`Unable to register ${foodName} because it does not exist yet and no nutrition label was provided.`
 					)
-					continue
+					return
 				}
 
 				const newConsumption = {
+					id,
 					userId,
 					foodId: resolvedFood.id,
 					portion: portion.toString(),
@@ -671,7 +747,20 @@ export async function logHealthAI(
 					mealGroup
 				} as NewConsumption
 
-				await db.insert(consumption).values(newConsumption)
+				const inserted = await db
+					.insert(consumption)
+					.values(newConsumption)
+					.onConflictDoNothing({ target: consumption.id })
+					.returning({ id: consumption.id })
+				if (!inserted.length) {
+					const [existing] = await db
+						.select({ id: consumption.id })
+						.from(consumption)
+						.where(and(eq(consumption.id, id), eq(consumption.userId, userId)))
+						.limit(1)
+					if (!existing) return
+				}
+				saved = true
 				shouldRevalidateConsumption = true
 				successLogData.push(
 					buildSuccessLogFromFood(resolvedFood, portion, successLogLabels)
@@ -682,7 +771,7 @@ export async function logHealthAI(
 					`Unable to register ${foodName}. Please try again later.`
 				)
 			}
-			continue
+			return
 		}
 
 		if (entry.intent === 'exercise') {
@@ -692,17 +781,17 @@ export async function logHealthAI(
 				errorMessages.push(
 					'Please provide a valid exercise duration in minutes.'
 				)
-				continue
+				return
 			}
 			if (!categoryName) {
 				errorMessages.push('Please provide the name of the exercise.')
-				continue
+				return
 			}
 			if (!latestWeight || !latestHeight || age === null || !sex) {
 				errorMessages.push(
 					`Cannot log ${categoryName} because your profile is missing height, weight, age, or sex data.`
 				)
-				continue
+				return
 			}
 
 			try {
@@ -721,7 +810,7 @@ export async function logHealthAI(
 					errorMessages.push(
 						`Unable to log ${categoryName} because it is not in your catalog yet. Please register it first or try another name.`
 					)
-					continue
+					return
 				}
 
 				const categoryId = categoryResult[0]?.id
@@ -739,6 +828,7 @@ export async function logHealthAI(
 				})
 
 				const newExercise = {
+					id,
 					energyBurned,
 					categoryId,
 					duration: duration.toString(),
@@ -747,7 +837,20 @@ export async function logHealthAI(
 					userId
 				} as NewExercise
 
-				await db.insert(exercise).values(newExercise)
+				const inserted = await db
+					.insert(exercise)
+					.values(newExercise)
+					.onConflictDoNothing({ target: exercise.id })
+					.returning({ id: exercise.id })
+				if (!inserted.length) {
+					const [existing] = await db
+						.select({ id: exercise.id })
+						.from(exercise)
+						.where(and(eq(exercise.id, id), eq(exercise.userId, userId)))
+						.limit(1)
+					if (!existing) return
+				}
+				saved = true
 				shouldRevalidateExercise = true
 				successLogData.push({
 					successMessage: successLogLabels.exerciseAdded,
@@ -775,6 +878,8 @@ export async function logHealthAI(
 			}
 		}
 	}
+
+	await persistEntry()
 
 	if (shouldRevalidateFood) {
 		updateTag('food')
@@ -833,7 +938,34 @@ export async function logHealthAI(
 		})
 	}
 
-	return responseMessages
+	return { saved, messages: responseMessages }
+}
+
+export async function undoAIEntry(
+	id: string,
+	kind: 'consumption' | 'exercise'
+) {
+	const { userId } = await auth()
+	if (!userId || !z.string().uuid().safeParse(id).success) return false
+	if (kind === 'consumption') {
+		await db
+			.delete(consumption)
+			.where(and(eq(consumption.id, id), eq(consumption.userId, userId)))
+		updateTag('nutrition')
+		updateTag('food')
+		revalidatePath('/[lang]/food', 'page')
+	} else if (kind === 'exercise') {
+		await db
+			.delete(exercise)
+			.where(and(eq(exercise.id, id), eq(exercise.userId, userId)))
+		revalidatePath('/[lang]/exercise', 'page')
+	} else {
+		return false
+	}
+	updateTag('resume-streak')
+	revalidatePath('/[lang]/dashboard', 'page')
+	revalidatePath('/[lang]/diary', 'page')
+	return true
 }
 
 export async function describeEntryImage({
@@ -841,13 +973,15 @@ export async function describeEntryImage({
 	mimeType,
 	locale: localeParam
 }: DescribeImageInput): Promise<string> {
-	const buffer = decodeBase64Image(dataUrl)
 	const locale =
 		localeParam && i18n.locales.includes(localeParam as Locale)
 			? (localeParam as Locale)
 			: i18n.defaultLocale
 	const dictionary = await getDictionary(locale)
 	const fallbackLabel = dictionary.aiChat.entryImage
+	const { userId } = await auth()
+	if (!userId) return fallbackLabel
+	const buffer = decodeBase64Image(dataUrl, mimeType)
 	if (!buffer) return fallbackLabel
 	const respondInLanguage =
 		locale !== i18n.defaultLocale

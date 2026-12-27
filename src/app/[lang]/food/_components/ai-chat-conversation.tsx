@@ -27,8 +27,10 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger
 } from '~/components/ui/dropdown-menu'
+import { AIEntryReview } from './ai-entry-review'
 import { SuccessLogCard } from './success-log-card'
 import type {
+	AIEntryProposal,
 	DescribeImageInput,
 	Message,
 	PersistedMessage
@@ -152,17 +154,28 @@ const formatUsage = (bytes: number) => {
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB / ${limitMb.toFixed(0)} MB`
 }
 
-export default function AIChatConversation({
+export default function AIChatConversation(props: AIChatConversationProps) {
+	const { user } = useUser()
+	return user ? (
+		<AccountConversation key={user.id} user={user} {...props} />
+	) : null
+}
+
+function AccountConversation({
+	user,
 	action,
 	placeholder,
 	instruction,
 	describeImage
-}: AIChatConversationProps) {
-	const { user } = useUser()
+}: AIChatConversationProps & {
+	user: NonNullable<ReturnType<typeof useUser>['user']>
+}) {
+	const accountId = user.id
 	const { dictionary, locale } = useDictionary()
 	const dateFnsLocale = locale === 'es' ? es : enUS
 	const [conversation, setConversation] = useState<PersistedMessage[]>([])
 	const [input, setInput] = useState('')
+	const [proposals, setProposals] = useState<AIEntryProposal[]>([])
 	const [loading, setLoading] = useState(false)
 	const [usageBytes, setUsageBytes] = useState(0)
 	const [prunedCount, setPrunedCount] = useState(0)
@@ -200,14 +213,14 @@ export default function AIChatConversation({
 	const persistMessage = useCallback(
 		async (message: PersistedMessage) => {
 			try {
-				const result = await saveMessage(messageToRecord(message))
+				const result = await saveMessage(accountId, messageToRecord(message))
 				applyPersistenceResult(result)
 			} catch (error) {
 				console.error('Error saving chat message', error)
 				toast.error(dictionary.aiChat.errorMessages.unableToSave)
 			}
 		},
-		[applyPersistenceResult, dictionary]
+		[accountId, applyPersistenceResult, dictionary]
 	)
 
 	const appendMessages = useCallback(
@@ -227,7 +240,13 @@ export default function AIChatConversation({
 				.slice(sentLength)
 				.filter(message => message.role === 'assistant')
 			if (appended.length === 0) return
-			const normalized = appended.map(normalizeMessage)
+			setProposals(previous => [
+				...previous,
+				...appended.flatMap(message => message.proposals ?? [])
+			])
+			const normalized = appended
+				.filter(message => !message.proposals?.length)
+				.map(normalizeMessage)
 			await appendMessages(normalized)
 		},
 		[appendMessages]
@@ -237,7 +256,7 @@ export default function AIChatConversation({
 		let active = true
 		const hydrate = async () => {
 			try {
-				const records = await loadMessages()
+				const records = await loadMessages(accountId)
 				if (!active) return
 				const mapped = records.map(recordToMessage)
 				updateConversationState(() => mapped)
@@ -255,14 +274,14 @@ export default function AIChatConversation({
 		return () => {
 			active = false
 		}
-	}, [updateConversationState, dictionary])
+	}, [accountId, updateConversationState, dictionary])
 
 	useEffect(() => {
 		const timer = setTimeout(() => {
 			inputRef.current?.focus()
 		}, 100)
 		return () => clearTimeout(timer)
-	}, [conversation.length])
+	}, [conversation.length, proposals.length])
 
 	useEffect(() => {
 		if (!scrollAnchorRef.current) return
@@ -270,15 +289,13 @@ export default function AIChatConversation({
 			behavior: scrolledInitiallyRef.current ? 'smooth' : 'auto'
 		})
 		scrolledInitiallyRef.current = true
-	}, [conversation.length])
+	}, [conversation.length, proposals.length])
 
 	useEffect(() => {
 		if (prunedCount === 0) return
 		const timer = setTimeout(() => setPrunedCount(0), 4000)
 		return () => clearTimeout(timer)
 	}, [prunedCount])
-
-	if (!user) return null
 
 	const compressImage = async (file: File): Promise<File> => {
 		const maxDimension = 2048
@@ -321,7 +338,8 @@ export default function AIChatConversation({
 
 	const handleClearHistory = async () => {
 		try {
-			await clearMessages()
+			await clearMessages(accountId)
+			setProposals([])
 			updateConversationState(() => [])
 			setUsageBytes(0)
 			setPrunedCount(0)
@@ -366,7 +384,7 @@ export default function AIChatConversation({
 			previous.map(message => (message.id === messageId ? updated : message))
 		)
 		try {
-			const result = await updateStoredMessage(messageId, {
+			const result = await updateStoredMessage(accountId, messageId, {
 				content,
 				sizeBytes: updated.sizeBytes
 			})
@@ -571,6 +589,22 @@ export default function AIChatConversation({
 							</div>
 						)
 					})}
+					{proposals.length > 0 && (
+						<div className='space-y-3' aria-live='polite'>
+							{proposals.map(proposal => (
+								<AIEntryReview
+									key={proposal.id}
+									proposal={proposal}
+									locale={locale}
+									onDismiss={() =>
+										setProposals(previous =>
+											previous.filter(item => item.id !== proposal.id)
+										)
+									}
+								/>
+							))}
+						</div>
+					)}
 					<div ref={scrollAnchorRef} />
 					{loading && (
 						<div className='flex items-center justify-start space-x-2 py-2 text-muted-foreground'>
