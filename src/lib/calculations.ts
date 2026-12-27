@@ -7,6 +7,15 @@ import {
 import { type DailyUserStats, type NutritionMetrics } from '~/types'
 import { type UserProfile } from '~/types/profile'
 
+export function calculateAge(born: string, date = new Date()) {
+	const [year, month, day] = born.slice(0, 10).split('-').map(Number)
+	if (!year || !month || !day) return 0
+	const currentMonth = date.getMonth() + 1
+	const beforeBirthday =
+		currentMonth < month || (currentMonth === month && date.getDate() < day)
+	return date.getFullYear() - year - Number(beforeBirthday)
+}
+
 export function calculateBodyFat({ sex, born, height, weights }: UserProfile) {
 	const weightInKg = weights[weights.length - 1]?.value ?? 0
 	const [heightFt, heightIn] = (height[height.length - 1]?.value ?? 0.0)
@@ -16,7 +25,7 @@ export function calculateBodyFat({ sex, born, height, weights }: UserProfile) {
 		(Number(heightFt ?? 0) * 30.48 + Number(heightIn ?? 0) * 2.54) / 100
 	const bmi = weightInKg / (heightInMeters * heightInMeters)
 
-	const age = new Date().getFullYear() - parseInt(born, 10)
+	const age = calculateAge(born)
 
 	let bodyFatPercentage = 1.2 * bmi + 0.23 * age - 16.2
 
@@ -145,7 +154,7 @@ export function calculateNutritionalNeeds({
 	goal
 }: UserProfile): NutritionMetrics {
 	const currentWeight = weights[weights.length - 1]?.value ?? 0
-	const age = new Date().getFullYear() - new Date(born).getFullYear()
+	const age = calculateAge(born)
 	const [heightFt, heightIn] = (height[height.length - 1]?.value ?? 0.0)
 		.toString()
 		.split('.')
@@ -193,7 +202,7 @@ export function calculateNeededCalories(
 	{ isExpenditure }: { isExpenditure: boolean } = { isExpenditure: false }
 ): number {
 	const currentWeight = weights[weights.length - 1]?.value ?? 0
-	const age = new Date().getFullYear() - new Date(born).getFullYear()
+	const age = calculateAge(born)
 	const [heightFt, heightIn] = (height[height.length - 1]?.value ?? 0.0)
 		.toString()
 		.split('.')
@@ -267,7 +276,7 @@ export function computeDailyUserStats({
 	const currentGoal = findValueAtDate(goal, date, 'maintain')
 	const dateHeight = findValueAtDate(height, date, 0)
 
-	const age = date.getFullYear() - new Date(born).getFullYear()
+	const age = calculateAge(born, date)
 	const heightInMeters = calculateHeightInMeters(dateHeight)
 	const tmb = calculateTMB(weight, heightInMeters, age, sex)
 

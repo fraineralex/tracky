@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
 	calculateAdjustedDay,
+	calculateAge,
 	calculateDuration,
 	calculateEnergyBurned,
 	calculateGoalProgress,
@@ -219,4 +220,9 @@ describe('round', () => {
 		expect(round(1999.6)).toBe(2000)
 		expect(round(42.4)).toBe(42)
 	})
+})
+
+it('uses completed years on either side of a birthday', () => {
+	expect(calculateAge('1990-06-15', new Date(2024, 5, 14))).toBe(33)
+	expect(calculateAge('1990-06-15', new Date(2024, 5, 15))).toBe(34)
 })
