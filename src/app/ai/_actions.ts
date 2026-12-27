@@ -644,7 +644,10 @@ export async function confirmAIEntry(
 		effortLevel: dictionary.exercise.form.effortLevel
 	}
 
-	const profile = await resolveUserProfile(user.id, user.publicMetadata)
+	const profile =
+		entry.intent === 'exercise'
+			? await resolveUserProfile(user.id, user.publicMetadata)
+			: null
 	const weightsHistory = profile?.weights
 	const heightHistory = profile?.height
 	const born = profile?.born
@@ -885,24 +888,24 @@ export async function confirmAIEntry(
 
 	if (shouldRevalidateFood) {
 		updateTag('food')
-		revalidatePath('/food')
-		revalidatePath('/diary')
+		revalidatePath('/[lang]/food', 'page')
+		revalidatePath('/[lang]/diary', 'page')
 	}
 
 	if (shouldRevalidateConsumption) {
 		updateTag('resume-streak')
 		updateTag('nutrition')
 		updateTag('food')
-		revalidatePath('/food')
-		revalidatePath('/dashboard')
-		revalidatePath('/diary')
+		revalidatePath('/[lang]/food', 'page')
+		revalidatePath('/[lang]/dashboard', 'page')
+		revalidatePath('/[lang]/diary', 'page')
 	}
 
 	if (shouldRevalidateExercise) {
 		updateTag('resume-streak')
-		revalidatePath('/exercise')
-		revalidatePath('/dashboard')
-		revalidatePath('/diary')
+		revalidatePath('/[lang]/exercise', 'page')
+		revalidatePath('/[lang]/dashboard', 'page')
+		revalidatePath('/[lang]/diary', 'page')
 	}
 
 	const baseLength = responseMessages.length
@@ -927,7 +930,10 @@ export async function confirmAIEntry(
 	if (successLogData.length > 0) {
 		responseMessages.push({
 			role: 'assistant',
-			content: 'Entries logged successfully.',
+			content:
+				locale === 'es'
+					? 'Entradas guardadas.'
+					: 'Entries logged successfully.',
 			successLogData
 		})
 	}
