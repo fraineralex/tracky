@@ -6,6 +6,7 @@ import {
 } from '~/constants'
 import { type DailyUserStats, type NutritionMetrics } from '~/types'
 import { type UserProfile } from '~/types/profile'
+import { storedHeightInCentimeters } from './utils'
 
 export function calculateAge(born: string, date = new Date()) {
 	const [year, month, day] = born.slice(0, 10).split('-').map(Number)
@@ -18,11 +19,8 @@ export function calculateAge(born: string, date = new Date()) {
 
 export function calculateBodyFat({ sex, born, height, weights }: UserProfile) {
 	const weightInKg = weights[weights.length - 1]?.value ?? 0
-	const [heightFt, heightIn] = (height[height.length - 1]?.value ?? 0.0)
-		.toString()
-		.split('.')
 	const heightInMeters =
-		(Number(heightFt ?? 0) * 30.48 + Number(heightIn ?? 0) * 2.54) / 100
+		storedHeightInCentimeters(height.at(-1)?.value ?? 0) / 100
 	const bmi = weightInKg / (heightInMeters * heightInMeters)
 
 	const age = calculateAge(born)
@@ -131,9 +129,7 @@ export function calculateEnergyBurned({
 	height: number
 	categoryMultiplier: number
 }) {
-	const [heightFt, heightIn] = height.toString().split('.')
-	const heightInMeters =
-		(Number(heightFt ?? 0) * 30.48 + Number(heightIn ?? 0) * 2.54) / 100
+	const heightInMeters = storedHeightInCentimeters(height) / 100
 	const tmb = calculateTMB(currentWeight, heightInMeters, age, sex)
 
 	const effortMultiplier =
@@ -155,11 +151,8 @@ export function calculateNutritionalNeeds({
 }: UserProfile): NutritionMetrics {
 	const currentWeight = weights[weights.length - 1]?.value ?? 0
 	const age = calculateAge(born)
-	const [heightFt, heightIn] = (height[height.length - 1]?.value ?? 0.0)
-		.toString()
-		.split('.')
 	const heightInMeters =
-		(Number(heightFt ?? 0) * 30.48 + Number(heightIn ?? 0) * 2.54) / 100
+		storedHeightInCentimeters(height.at(-1)?.value ?? 0) / 100
 	const currentActivity = activity[activity.length - 1]?.value ?? 'moderate'
 	const currentGoal = goal[goal.length - 1]?.value ?? 'maintain'
 
@@ -203,11 +196,8 @@ export function calculateNeededCalories(
 ): number {
 	const currentWeight = weights[weights.length - 1]?.value ?? 0
 	const age = calculateAge(born)
-	const [heightFt, heightIn] = (height[height.length - 1]?.value ?? 0.0)
-		.toString()
-		.split('.')
 	const heightInMeters =
-		(Number(heightFt ?? 0) * 30.48 + Number(heightIn ?? 0) * 2.54) / 100
+		storedHeightInCentimeters(height.at(-1)?.value ?? 0) / 100
 	const currentActivity = activity[activity.length - 1]?.value ?? 'moderate'
 	const currentGoal = goal[goal.length - 1]?.value ?? 'maintain'
 
@@ -244,13 +234,6 @@ function findValueAtDate<T>(
 	return value
 }
 
-function calculateHeightInMeters(height: number): number {
-	const [heightFt, heightIn] = height?.toString().split('.') || [height, '0']
-	return (
-		(Number(heightFt ?? height) * 30.48 + Number(heightIn ?? 0) * 2.54) / 100
-	)
-}
-
 function calculateTMB(
 	weight: number,
 	heightInMeters: number,
@@ -277,7 +260,7 @@ export function computeDailyUserStats({
 	const dateHeight = findValueAtDate(height, date, 0)
 
 	const age = calculateAge(born, date)
-	const heightInMeters = calculateHeightInMeters(dateHeight)
+	const heightInMeters = storedHeightInCentimeters(dateHeight) / 100
 	const tmb = calculateTMB(weight, heightInMeters, age, sex)
 
 	const maintainedGet = tmb * ACTIVITY_FACTORS[currentActivity]

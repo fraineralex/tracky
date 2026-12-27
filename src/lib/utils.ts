@@ -5,10 +5,16 @@ export function cn(...inputs: ClassValue[]) {
 	return twMerge(clsx(inputs))
 }
 
+export function storedHeightInCentimeters(height: number) {
+	if (height >= 30) return height
+	const [feet, inches = '0'] = String(height).split('.')
+	return Number(feet) * 30.48 + Number(inches) * 2.54
+}
+
 export function formatHeight(height: number) {
-	const feet = Math.floor(height)
-	const inches = Math.floor((height - feet) * 12)
-	return `${feet}′${inches}"`
+	if (height >= 30) return `${height} cm`
+	const [feet, inches = '0'] = String(height).split('.')
+	return `${feet}′${Number(inches)}"`
 }
 
 export function formatNumber(value: number): string {

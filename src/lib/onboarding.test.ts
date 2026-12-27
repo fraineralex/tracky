@@ -49,9 +49,9 @@ describe('onboardingClaimValue', () => {
 	})
 })
 
-it('stores metric heights in the same feet-and-inches format as imperial input', () => {
-	expect(encodeOnboardingHeight(175, 0, 'cm')).toBe(5.9)
-	expect(encodeOnboardingHeight(1, 75, 'm')).toBe(5.9)
-	expect(encodeOnboardingHeight(5, 9, 'ft')).toBe(5.9)
-	expect(encodeOnboardingHeight(5, 10, 'ft')).toBe(5.1)
+it('stores metric heights in centimeters without losing inches', () => {
+	expect(encodeOnboardingHeight(175, 0, 'cm')).toBe(175)
+	expect(encodeOnboardingHeight(1, 75, 'm')).toBe(175)
+	expect(encodeOnboardingHeight(5, 9, 'ft')).toBe(175)
+	expect(encodeOnboardingHeight(5, 10, 'ft')).toBe(178)
 })
