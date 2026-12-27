@@ -1,13 +1,9 @@
-'use cache'
-
 import 'server-only'
 import { db } from '~/server/db'
 import { consumption, food } from '~/server/db/schema'
-import { eq, and, gte } from 'drizzle-orm'
-import {
-	calculateAdjustedDay,
-	calculateNutritionalNeeds
-} from '~/lib/calculations'
+import { eq, and, gte, lt } from 'drizzle-orm'
+import { calculateNutritionalNeeds } from '~/lib/calculations'
+import { nutritionPeriod } from '~/lib/nutrition-period'
 import { type NutritionMetricsPerDay } from '~/types'
 import { type UserProfile } from '~/types/profile'
 import { cacheLife, cacheTag } from 'next/cache'
@@ -16,13 +12,25 @@ export async function getUserNutritionMetrics(
 	userId: string,
 	userMetadata: UserProfile
 ) {
+	return getWeeklyNutrition(
+		userId,
+		userMetadata,
+		nutritionPeriod(new Date()).day.toISOString()
+	)
+}
+
+async function getWeeklyNutrition(
+	userId: string,
+	userMetadata: UserProfile,
+	dayKey: string
+) {
+	'use cache'
+
 	cacheLife('max')
 	cacheTag('nutrition')
 
 	const nutritionMeatrics = calculateNutritionalNeeds(userMetadata)
-	const dayOfWeek = new Date()
-	const todayIdx = calculateAdjustedDay(dayOfWeek)
-	dayOfWeek.setDate(dayOfWeek.getDate() - calculateAdjustedDay(dayOfWeek) - 1)
+	const { week, end, weekday: todayIdx } = nutritionPeriod(new Date(dayKey))
 	const result = await db
 		.select({
 			portion: consumption.portion,
@@ -36,7 +44,11 @@ export async function getUserNutritionMetrics(
 		.from(consumption)
 		.innerJoin(food, eq(consumption.foodId, food.id))
 		.where(
-			and(eq(consumption.userId, userId), gte(consumption.createdAt, dayOfWeek))
+			and(
+				eq(consumption.userId, userId),
+				gte(consumption.createdAt, week),
+				lt(consumption.createdAt, end)
+			)
 		)
 
 	const nutritionMeatricsPerDay: NutritionMetricsPerDay = {}
@@ -53,7 +65,7 @@ export async function getUserNutritionMetrics(
 				(Number(portion) / Number(servingSize)) * Number(carbs)
 			const fatsConsumed = (Number(portion) / Number(servingSize)) * Number(fat)
 
-			const day = calculateAdjustedDay(createdAt)
+			const day = (createdAt.getUTCDay() + 6) % 7
 			if (day > todayIdx) return
 			const nutrition =
 				nutritionMeatricsPerDay[day] ?? structuredClone(nutritionMeatrics)
@@ -72,12 +84,25 @@ export async function getTodayNutritionMetrics(
 	userId: string,
 	userMetadata: UserProfile
 ) {
+	return getDailyNutrition(
+		userId,
+		userMetadata,
+		nutritionPeriod(new Date()).day.toISOString()
+	)
+}
+
+async function getDailyNutrition(
+	userId: string,
+	userMetadata: UserProfile,
+	dayKey: string
+) {
+	'use cache'
+
 	cacheLife('max')
 	cacheTag('nutrition')
 
 	const todaynutritionMetrics = calculateNutritionalNeeds(userMetadata)
-	const today = new Date()
-	today.setHours(0, 0, 0, 0)
+	const { day, end } = nutritionPeriod(new Date(dayKey))
 	try {
 		const result = await db
 			.select({
@@ -91,7 +116,11 @@ export async function getTodayNutritionMetrics(
 			.from(consumption)
 			.innerJoin(food, eq(consumption.foodId, food.id))
 			.where(
-				and(eq(consumption.userId, userId), gte(consumption.createdAt, today))
+				and(
+					eq(consumption.userId, userId),
+					gte(consumption.createdAt, day),
+					lt(consumption.createdAt, end)
+				)
 			)
 
 		result.forEach(({ portion, servingSize, kcal, protein, carbs, fat }) => {
