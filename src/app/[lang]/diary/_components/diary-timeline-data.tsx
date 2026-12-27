@@ -6,7 +6,7 @@ import {
 	exerciseCategory,
 	food
 } from '~/server/db/schema'
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, gte, lt } from 'drizzle-orm'
 import { currentUser } from '@clerk/nextjs/server'
 import { resolveUserProfile } from '~/server/user-profile'
 import { type DiaryEntry } from '~/types/diary'
@@ -18,7 +18,15 @@ import { formatHeight } from '~/lib/utils'
 import { getDictionary } from '~/get-dictionary'
 import { type Locale, i18n } from '~/i18n-config'
 
-export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
+export async function DiaryTimelineData({
+	lang,
+	start,
+	end
+}: {
+	lang?: Locale
+	start: Date
+	end: Date
+}) {
 	const user = await currentUser()
 	if (!user) return <DiaryTimelineSkeletonUI />
 	const userMetadata = await resolveUserProfile(user.id, user.publicMetadata)
@@ -42,9 +50,14 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 		})
 		.from(consumption)
 		.innerJoin(food, eq(consumption.foodId, food.id))
-		.where(and(eq(consumption.userId, user.id)))
+		.where(
+			and(
+				eq(consumption.userId, user.id),
+				gte(consumption.createdAt, start),
+				lt(consumption.createdAt, end)
+			)
+		)
 		.orderBy(desc(consumption.createdAt))
-		.limit(50)
 
 	const fetchExercise = db
 		.select({
@@ -57,9 +70,14 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 		})
 		.from(exercise)
 		.innerJoin(exerciseCategory, eq(exercise.categoryId, exerciseCategory.id))
-		.where(eq(exercise.userId, user.id))
+		.where(
+			and(
+				eq(exercise.userId, user.id),
+				gte(exercise.createdAt, start),
+				lt(exercise.createdAt, end)
+			)
+		)
 		.orderBy(desc(exercise.createdAt))
-		.limit(50)
 
 	const fetchFood = db
 		.select({
@@ -72,9 +90,14 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 			createdAt: food.createdAt
 		})
 		.from(food)
-		.where(eq(food.userId, user.id))
+		.where(
+			and(
+				eq(food.userId, user.id),
+				gte(food.createdAt, start),
+				lt(food.createdAt, end)
+			)
+		)
 		.orderBy(desc(food.createdAt))
-		.limit(50)
 
 	const [meals, exercises, foodRegistries] = await Promise.all([
 		fetchMeals,
@@ -256,7 +279,9 @@ export async function DiaryTimelineData({ lang }: { lang?: Locale }) {
 		...entryMeals,
 		...entryExercises,
 		...foodEntries,
-		...metadataEntries
+		...metadataEntries.filter(
+			entry => entry.createdAt >= start && entry.createdAt < end
+		)
 	].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
 
 	return (
