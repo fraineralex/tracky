@@ -216,12 +216,6 @@ export default async function HomePage({
 				</div>
 				<div className='mt-8'>
 					<GetStartedButton />
-					<Link
-						href={pathWithLocale('/demo', lang)}
-						className='inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4'
-					>
-						{t.demo}
-					</Link>
 				</div>
 			</section>
 
