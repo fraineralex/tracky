@@ -37,6 +37,7 @@ export async function DiaryTimelineData({
 
 	const fetchMeals = db
 		.select({
+			id: consumption.id,
 			portion: consumption.portion,
 			createdAt: consumption.createdAt,
 			servingSize: food.servingSize,
@@ -61,6 +62,7 @@ export async function DiaryTimelineData({
 
 	const fetchExercise = db
 		.select({
+			id: exercise.id,
 			burned: exercise.energyBurned,
 			duration: exercise.duration,
 			diaryGroup: exercise.diaryGroup,
@@ -108,6 +110,7 @@ export async function DiaryTimelineData({
 	const userDailyResume: Record<string, DailyUserStats> = {}
 	const entryMeals: DiaryEntry[] = meals.map(
 		({
+			id,
 			portion,
 			createdAt,
 			servingSize,
@@ -152,6 +155,7 @@ export async function DiaryTimelineData({
 			const displayTitle = locale === 'es' && titleEs ? titleEs : title
 
 			return {
+				id,
 				type: 'meal',
 				createdAt,
 				title: displayTitle,
@@ -167,7 +171,7 @@ export async function DiaryTimelineData({
 	)
 
 	const entryExercises: DiaryEntry[] = exercises.map(
-		({ title, burned, createdAt, duration, diaryGroup, effort }) => {
+		({ id, title, burned, createdAt, duration, diaryGroup, effort }) => {
 			const date = createdAt.toISOString().slice(0, 10)
 			const userResumeDay = userDailyResume[date]
 			if (userResumeDay) {
@@ -183,6 +187,7 @@ export async function DiaryTimelineData({
 				userDailyResume[date] = nutritionMetrics
 			}
 			return {
+				id,
 				type: 'exercise',
 				createdAt,
 				title,

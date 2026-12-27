@@ -25,6 +25,7 @@ export interface ExerciseInfo {
 }
 
 export interface DiaryEntry {
+	id?: string
 	type: EntryType
 	createdAt: Date
 	title: string

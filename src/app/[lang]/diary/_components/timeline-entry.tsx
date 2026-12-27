@@ -1,5 +1,6 @@
 'use client'
 
+import { RepeatEntryButton } from './repeat-entry-button'
 import { type DiaryEntry } from '~/types/diary'
 import {
 	Dumbbell,
@@ -120,6 +121,9 @@ export function TimelineEntry({ entry }: TimelineEntryProps) {
 						</span>
 					</div>
 				</div>
+			)}
+			{entry.id && (entry.type === 'meal' || entry.type === 'exercise') && (
+				<RepeatEntryButton id={entry.id} type={entry.type} />
 			)}
 		</div>
 	)
