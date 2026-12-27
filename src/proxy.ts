@@ -61,7 +61,8 @@ function createLocalizedRouteMatcher(patterns: string[]) {
 const isPublicRoute = createLocalizedRouteMatcher([
 	'/',
 	'/sign-in(.*)',
-	'/sign-up(.*)'
+	'/sign-up(.*)',
+	'/demo'
 ])
 const isOnboardingRoute = createLocalizedRouteMatcher(['/onboarding'])
 
