@@ -4,7 +4,6 @@ import Dexie, { type Table } from 'dexie'
 import { type SuccessLogData } from '~/types'
 
 const STORAGE_LIMIT_BYTES = 50 * 1024 * 1024
-const encoder = new TextEncoder()
 
 export type ChatMessageRecord = {
 	id: string
@@ -16,72 +15,56 @@ export type ChatMessageRecord = {
 	sizeBytes: number
 }
 
+type AccountMessage = ChatMessageRecord & { accountId: string }
+
 class ChatDatabase extends Dexie {
-	messages!: Table<ChatMessageRecord, string>
+	accountMessages!: Table<AccountMessage, [string, string]>
 
 	constructor() {
 		super('trackyChat')
-		this.version(1).stores({
-			messages: 'id, createdAt'
-		})
+		this.version(1).stores({ messages: 'id, createdAt' })
+		// Legacy messages have no owner. Keep them out of every account's history.
+		this.version(2).stores({ accountMessages: '[accountId+id], accountId' })
 	}
 }
 
 const db = new ChatDatabase()
+const accountMessages = (accountId: string) =>
+	db.accountMessages.where('accountId').equals(accountId)
 
-const computeRecordSize = (record: ChatMessageRecord) => {
-	if (typeof record.sizeBytes === 'number') return record.sizeBytes
-	let size = encoder.encode(record.content ?? '').length
-	if (record.imageDataUrl) size += encoder.encode(record.imageDataUrl).length
-	if (record.successLogData) {
-		size += encoder.encode(JSON.stringify(record.successLogData)).length
-	}
-	return size
-}
+export const loadMessages = (accountId: string) =>
+	accountMessages(accountId).sortBy('createdAt')
 
-export const loadMessages = async () =>
-	db.messages.orderBy('createdAt').toArray()
-
-export const getUsageBytes = async () => {
-	let total = 0
-	await db.messages.each(message => {
-		total += computeRecordSize(message)
+export const saveMessage = (accountId: string, message: ChatMessageRecord) =>
+	db.transaction('rw', db.accountMessages, async () => {
+		await db.accountMessages.put({ ...message, accountId })
+		const records = await loadMessages(accountId)
+		let usageBytes = records.reduce(
+			(total, record) => total + record.sizeBytes,
+			0
+		)
+		const prunedIds: string[] = []
+		for (const record of records) {
+			if (usageBytes <= STORAGE_LIMIT_BYTES) break
+			await db.accountMessages.delete([accountId, record.id])
+			usageBytes -= record.sizeBytes
+			prunedIds.push(record.id)
+		}
+		return { prunedIds, usageBytes }
 	})
-	return total
-}
 
-export const pruneMessages = async (
-	limitBytes = STORAGE_LIMIT_BYTES
-): Promise<{ prunedIds: string[]; usageBytes: number }> => {
-	const ordered = await db.messages.orderBy('createdAt').toArray()
-	let usageBytes = ordered.reduce(
-		(total, record) => total + computeRecordSize(record),
-		0
-	)
-	const prunedIds: string[] = []
-	for (const record of ordered) {
-		if (usageBytes <= limitBytes) break
-		await db.messages.delete(record.id)
-		usageBytes -= computeRecordSize(record)
-		prunedIds.push(record.id)
-	}
-	return { prunedIds, usageBytes }
-}
-
-export const saveMessage = async (message: ChatMessageRecord) => {
-	await db.messages.put(message)
-	return pruneMessages()
-}
-
-export const updateMessage = async (
+export const updateMessage = (
+	accountId: string,
 	id: string,
 	updates: Partial<Pick<ChatMessageRecord, 'content' | 'sizeBytes'>>
-) => {
-	await db.messages.update(id, updates)
-	return { usageBytes: await getUsageBytes() }
-}
+) =>
+	db.transaction('rw', db.accountMessages, async () => {
+		await db.accountMessages.update([accountId, id], updates)
+		const records = await loadMessages(accountId)
+		return {
+			usageBytes: records.reduce((total, record) => total + record.sizeBytes, 0)
+		}
+	})
 
-export const clearMessages = async () => {
-	await db.messages.clear()
-	return { usageBytes: 0 }
-}
+export const clearMessages = (accountId: string) =>
+	accountMessages(accountId).delete()

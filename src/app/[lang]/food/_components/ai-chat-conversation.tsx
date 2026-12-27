@@ -152,13 +152,23 @@ const formatUsage = (bytes: number) => {
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB / ${limitMb.toFixed(0)} MB`
 }
 
-export default function AIChatConversation({
+export default function AIChatConversation(props: AIChatConversationProps) {
+	const { user } = useUser()
+	return user ? (
+		<AccountConversation key={user.id} user={user} {...props} />
+	) : null
+}
+
+function AccountConversation({
+	user,
 	action,
 	placeholder,
 	instruction,
 	describeImage
-}: AIChatConversationProps) {
-	const { user } = useUser()
+}: AIChatConversationProps & {
+	user: NonNullable<ReturnType<typeof useUser>['user']>
+}) {
+	const accountId = user.id
 	const { dictionary, locale } = useDictionary()
 	const dateFnsLocale = locale === 'es' ? es : enUS
 	const [conversation, setConversation] = useState<PersistedMessage[]>([])
@@ -200,14 +210,14 @@ export default function AIChatConversation({
 	const persistMessage = useCallback(
 		async (message: PersistedMessage) => {
 			try {
-				const result = await saveMessage(messageToRecord(message))
+				const result = await saveMessage(accountId, messageToRecord(message))
 				applyPersistenceResult(result)
 			} catch (error) {
 				console.error('Error saving chat message', error)
 				toast.error(dictionary.aiChat.errorMessages.unableToSave)
 			}
 		},
-		[applyPersistenceResult, dictionary]
+		[accountId, applyPersistenceResult, dictionary]
 	)
 
 	const appendMessages = useCallback(
@@ -237,7 +247,7 @@ export default function AIChatConversation({
 		let active = true
 		const hydrate = async () => {
 			try {
-				const records = await loadMessages()
+				const records = await loadMessages(accountId)
 				if (!active) return
 				const mapped = records.map(recordToMessage)
 				updateConversationState(() => mapped)
@@ -255,7 +265,7 @@ export default function AIChatConversation({
 		return () => {
 			active = false
 		}
-	}, [updateConversationState, dictionary])
+	}, [accountId, updateConversationState, dictionary])
 
 	useEffect(() => {
 		const timer = setTimeout(() => {
@@ -277,8 +287,6 @@ export default function AIChatConversation({
 		const timer = setTimeout(() => setPrunedCount(0), 4000)
 		return () => clearTimeout(timer)
 	}, [prunedCount])
-
-	if (!user) return null
 
 	const compressImage = async (file: File): Promise<File> => {
 		const maxDimension = 2048
@@ -321,7 +329,7 @@ export default function AIChatConversation({
 
 	const handleClearHistory = async () => {
 		try {
-			await clearMessages()
+			await clearMessages(accountId)
 			updateConversationState(() => [])
 			setUsageBytes(0)
 			setPrunedCount(0)
@@ -366,7 +374,7 @@ export default function AIChatConversation({
 			previous.map(message => (message.id === messageId ? updated : message))
 		)
 		try {
-			const result = await updateStoredMessage(messageId, {
+			const result = await updateStoredMessage(accountId, messageId, {
 				content,
 				sizeBytes: updated.sizeBytes
 			})
