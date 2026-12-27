@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { match as matchLocale } from '@formatjs/intl-localematcher'
 import Negotiator from 'negotiator'
-import { i18n } from './i18n-config'
+import { i18n, LOCALE_COOKIE } from './i18n-config'
 import { hasCompletedOnboarding } from './server/onboarding'
 
 function getLocale(request: NextRequest): string {
@@ -79,7 +79,9 @@ export default clerkMiddleware(async (auth, req: NextRequest) => {
 	}
 
 	const pathnameLocale = getLocaleFromPathname(pathname)
-	const detectedLocale = getLocale(req)
+	const preference = req.cookies.get(LOCALE_COOKIE)?.value
+	const detectedLocale =
+		i18n.locales.find(locale => locale === preference) ?? getLocale(req)
 
 	let locale = pathnameLocale ?? i18n.defaultLocale
 	const pathnameWithoutLocale = getPathnameWithoutLocale(pathname)
