@@ -36,7 +36,8 @@ const copy = {
 		diaryBody:
 			'Review what you logged and follow your nutrition and activity over time.',
 		repo: 'Source code',
-		contact: 'Contact'
+		contact: 'Contact',
+		privacy: 'Privacy'
 	},
 	es: {
 		title: 'Tus comidas y entrenamientos, en un diario.',
@@ -62,7 +63,8 @@ const copy = {
 		diaryBody:
 			'Consulta tus registros y sigue tu nutrición y actividad a lo largo del tiempo.',
 		repo: 'Código fuente',
-		contact: 'Contacto'
+		contact: 'Contacto',
+		privacy: 'Privacidad'
 	}
 }
 
@@ -231,6 +233,12 @@ export default async function HomePage({
 					>
 						{t.contact}
 					</a>
+					<Link
+						className='underline underline-offset-4'
+						href={pathWithLocale('/privacy', lang)}
+					>
+						{t.privacy}
+					</Link>
 				</div>
 			</footer>
 		</div>
