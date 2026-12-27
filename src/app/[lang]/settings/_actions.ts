@@ -15,6 +15,14 @@ export const updateUserProfile = async (patch: Partial<UserProfile>) => {
 			success: false
 		}
 
+	if (
+		patch.height?.some(
+			({ value }) => !Number.isFinite(value) || value < 30 || value > 300
+		)
+	) {
+		return { message: 'Enter a valid height in centimeters.', success: false }
+	}
+
 	try {
 		const saved = await updateStoredProfile(user.id, user.publicMetadata, patch)
 		if (!saved) {

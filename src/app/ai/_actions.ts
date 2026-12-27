@@ -21,7 +21,7 @@ import {
 	food
 } from '~/server/db/schema'
 import { getMealCategoryFromTime } from '~/lib/utils'
-import { calculateEnergyBurned } from '~/lib/calculations'
+import { calculateAge, calculateEnergyBurned } from '~/lib/calculations'
 import { desc, ilike } from 'drizzle-orm'
 import { revalidatePath, updateTag } from 'next/cache'
 import { type SuccessLogData, type TrakedField } from '~/types'
@@ -580,9 +580,7 @@ export async function logHealthAI(
 	const latestWeight = getLatestTrackedField(weightsHistory)
 	const latestHeight = getLatestTrackedField(heightHistory)
 	const age =
-		born && !Number.isNaN(Date.parse(born))
-			? new Date().getFullYear() - new Date(born).getFullYear()
-			: null
+		born && !Number.isNaN(Date.parse(born)) ? calculateAge(born) : null
 
 	const successLogData: SuccessLogData[] = []
 	const newCatalogFoods: string[] = []

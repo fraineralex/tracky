@@ -16,3 +16,12 @@ export function onboardingClaimValue(
 	if (value === false || value === 'false') return false
 	return undefined
 }
+
+export function encodeOnboardingHeight(
+	whole: number,
+	fraction: number,
+	unit: 'cm' | 'ft' | 'm'
+) {
+	if (unit === 'ft') return Math.round((whole * 12 + fraction) * 2.54)
+	return unit === 'cm' ? whole : whole * 100 + fraction
+}
