@@ -35,9 +35,9 @@ export function Header() {
 					href={getHref('/')}
 					className='flex items-center space-x-3 transition-opacity hover:opacity-80 rtl:space-x-reverse'
 				>
-					<h1 className='font-serif text-3xl font-bold text-green-600 dark:text-green-500'>
+					<span className='font-serif text-3xl font-bold text-green-600 dark:text-green-500'>
 						trac<span className='text-wood-950 dark:text-wood-100'>ky</span>
-					</h1>
+					</span>
 					<Badge
 						className='hidden cursor-pointer rounded-full md:block'
 						variant='outline'
@@ -50,9 +50,14 @@ export function Header() {
 			<div className='flex flex-row items-center gap-3'>
 				<ExternalLink
 					href='https://github.com/fraineralex/tracky'
-					className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+					className={buttonVariants({
+						variant: 'ghost',
+						size: 'icon',
+						className: 'hidden sm:inline-flex'
+					})}
 				>
-					<Github className='h-6 w-6' />
+					<Github aria-hidden='true' className='h-6 w-6' />
+					<span className='sr-only'>GitHub</span>
 				</ExternalLink>
 
 				<LanguageSwitcher />
