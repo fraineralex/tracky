@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { buttonVariants } from '~/components/ui/button'
-import { addDays, format, parseISO, startOfWeek } from 'date-fns'
 import { type Metadata } from 'next'
 import { Suspense } from 'react'
 import { DiaryTimelineSkeletonUI } from './_components/skeletons'
@@ -13,11 +12,21 @@ export const metadata: Metadata = {
 	title: 'Diary'
 }
 
+function addDays(date: Date, days: number) {
+	const next = new Date(date)
+	next.setUTCDate(next.getUTCDate() + days)
+	return next
+}
+
+function startOfWeek(date: Date) {
+	const midnight = new Date(date.toISOString().slice(0, 10))
+	return addDays(midnight, -((midnight.getUTCDay() + 6) % 7))
+}
+
 export default async function DiaryPage({
 	searchParams,
 	params
 }: {
-	searchParams
 	searchParams: Promise<{ week?: string; entries?: string }>
 	params: Promise<{ lang: Locale }>
 }) {
@@ -27,23 +36,25 @@ export default async function DiaryPage({
 
 	const query = await searchParams
 	const today = new Date()
-	const currentWeek = startOfWeek(today, { weekStartsOn: 1 })
+	const currentWeek = startOfWeek(today)
 	const requestedWeek = /^\d{4}-\d{2}-\d{2}$/.test(query.week ?? '')
-		? parseISO(query.week!)
+		? new Date(query.week!)
 		: currentWeek
 	const start = startOfWeek(
-		requestedWeek <= currentWeek ? requestedWeek : currentWeek,
-		{ weekStartsOn: 1 }
+		requestedWeek <= currentWeek ? requestedWeek : currentWeek
 	)
 	const end = addDays(start, 7)
 	const spanish = locale === 'es'
 	const label = new Intl.DateTimeFormat(locale, {
+		timeZone: 'UTC',
 		month: 'short',
 		day: 'numeric',
 		year: 'numeric'
 	}).formatRange(start, addDays(end, -1))
 	const weekPath = (date: Date) => {
-		const params = new URLSearchParams({ week: format(date, 'yyyy-MM-dd') })
+		const params = new URLSearchParams({
+			week: date.toISOString().slice(0, 10)
+		})
 		if (typeof query.entries === 'string') params.set('entries', query.entries)
 		return pathWithLocale('/diary', locale) + '?' + params
 	}
