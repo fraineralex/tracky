@@ -7,63 +7,40 @@ import {
 	SignedOut,
 	SignInButton
 } from '@clerk/nextjs'
-import { Button } from '../ui/button'
-import { HouseIcon, Play } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import Link from 'next/link'
 import { pathWithLocale } from '~/i18n-config'
 import { useDictionary } from '../providers/dictionary-provider'
+import { Button } from '../ui/button'
+
+const buttonClass =
+	'h-12 gap-2 rounded-full bg-[#d9f3a4] px-5 font-semibold text-[#162e26] hover:bg-[#ecf9cd] focus-visible:ring-offset-[#162e26]'
 
 export function GetStartedButton() {
 	const { dictionary, locale } = useDictionary()
+	const label = dictionary.landing.hero.getStarted
+	const dashboard = pathWithLocale('/dashboard', locale)
 
 	return (
 		<>
 			<ClerkLoading>
-				<Button
-					variant='default'
-					size='lg'
-					className='group h-12 cursor-pointer px-6 hover:opacity-90 dark:hover:opacity-70'
-				>
-					<span className='flex space-x-2'>
-						<Play className='h-5 w-5 duration-100 ease-in-out group-hover:scale-110' />
-						<i className='text-base font-medium not-italic'>
-							{dictionary.landing.hero.getStarted}
-						</i>
-					</span>
+				<Button type='button' disabled className={buttonClass}>
+					{label}
 				</Button>
 			</ClerkLoading>
 			<ClerkLoaded>
 				<SignedOut>
-					<Button
-						variant='default'
-						size='lg'
-						className='group h-12 cursor-pointer px-6 hover:opacity-90 dark:hover:opacity-70'
-						asChild
-					>
-						<span className='flex space-x-2'>
-							<Play className='h-5 w-5 duration-100 ease-in-out group-hover:scale-110' />
-							<SignInButton>
-								<i className='text-base font-medium not-italic'>
-									{dictionary.landing.hero.getStarted}
-								</i>
-							</SignInButton>
-						</span>
-					</Button>
+					<SignInButton fallbackRedirectUrl={dashboard}>
+						<Button type='button' className={buttonClass}>
+							{label} <ArrowRight aria-hidden='true' size={16} />
+						</Button>
+					</SignInButton>
 				</SignedOut>
-			</ClerkLoaded>
-			<ClerkLoaded>
 				<SignedIn>
-					<Button
-						variant='default'
-						size='lg'
-						className='group h-12 cursor-pointer px-6 hover:opacity-90 dark:hover:opacity-70'
-						asChild
-					>
-						<Link className='flex space-x-2' href={pathWithLocale('/dashboard', locale)}>
-							<HouseIcon className='h-4 w-4 duration-100 ease-in-out group-hover:scale-110' />
-							<i className='text-base font-medium not-italic'>
-								{dictionary.landing.hero.dashboard}
-							</i>
+					<Button asChild className={buttonClass}>
+						<Link href={dashboard}>
+							{dictionary.landing.hero.dashboard}{' '}
+							<ArrowRight aria-hidden='true' size={16} />
 						</Link>
 					</Button>
 				</SignedIn>
