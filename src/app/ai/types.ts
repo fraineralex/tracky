@@ -1,3 +1,4 @@
+import { type ReviewEntry } from './_actions'
 import { type SuccessLogData } from '~/types'
 
 export interface Message {
@@ -8,6 +9,7 @@ export interface Message {
 		mimeType: string
 	}
 	successLogData?: SuccessLogData[]
+	proposals?: AIEntryProposal[]
 	clientTime?: string
 	id?: string
 	createdAt?: string
@@ -23,4 +25,10 @@ export type DescribeImageInput = {
 export type PersistedMessage = Message & {
 	id: string
 	createdAt: string
+}
+
+export type AIEntryProposal = {
+	id: string
+	clientTime: string
+	entry: ReviewEntry
 }

@@ -27,8 +27,10 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger
 } from '~/components/ui/dropdown-menu'
+import { AIEntryReview } from './ai-entry-review'
 import { SuccessLogCard } from './success-log-card'
 import type {
+	AIEntryProposal,
 	DescribeImageInput,
 	Message,
 	PersistedMessage
@@ -173,6 +175,7 @@ function AccountConversation({
 	const dateFnsLocale = locale === 'es' ? es : enUS
 	const [conversation, setConversation] = useState<PersistedMessage[]>([])
 	const [input, setInput] = useState('')
+	const [proposals, setProposals] = useState<AIEntryProposal[]>([])
 	const [loading, setLoading] = useState(false)
 	const [usageBytes, setUsageBytes] = useState(0)
 	const [prunedCount, setPrunedCount] = useState(0)
@@ -237,7 +240,13 @@ function AccountConversation({
 				.slice(sentLength)
 				.filter(message => message.role === 'assistant')
 			if (appended.length === 0) return
-			const normalized = appended.map(normalizeMessage)
+			setProposals(previous => [
+				...previous,
+				...appended.flatMap(message => message.proposals ?? [])
+			])
+			const normalized = appended
+				.filter(message => !message.proposals?.length)
+				.map(normalizeMessage)
 			await appendMessages(normalized)
 		},
 		[appendMessages]
@@ -272,7 +281,7 @@ function AccountConversation({
 			inputRef.current?.focus()
 		}, 100)
 		return () => clearTimeout(timer)
-	}, [conversation.length])
+	}, [conversation.length, proposals.length])
 
 	useEffect(() => {
 		if (!scrollAnchorRef.current) return
@@ -280,7 +289,7 @@ function AccountConversation({
 			behavior: scrolledInitiallyRef.current ? 'smooth' : 'auto'
 		})
 		scrolledInitiallyRef.current = true
-	}, [conversation.length])
+	}, [conversation.length, proposals.length])
 
 	useEffect(() => {
 		if (prunedCount === 0) return
@@ -330,6 +339,7 @@ function AccountConversation({
 	const handleClearHistory = async () => {
 		try {
 			await clearMessages(accountId)
+			setProposals([])
 			updateConversationState(() => [])
 			setUsageBytes(0)
 			setPrunedCount(0)
@@ -579,6 +589,22 @@ function AccountConversation({
 							</div>
 						)
 					})}
+					{proposals.length > 0 && (
+						<div className='space-y-3' aria-live='polite'>
+							{proposals.map(proposal => (
+								<AIEntryReview
+									key={proposal.id}
+									proposal={proposal}
+									locale={locale}
+									onDismiss={() =>
+										setProposals(previous =>
+											previous.filter(item => item.id !== proposal.id)
+										)
+									}
+								/>
+							))}
+						</div>
+					)}
 					<div ref={scrollAnchorRef} />
 					{loading && (
 						<div className='flex items-center justify-start space-x-2 py-2 text-muted-foreground'>
