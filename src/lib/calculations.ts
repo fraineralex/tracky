@@ -79,7 +79,7 @@ export function calculateStreak(arr: number[]) {
 
 export function round(value?: number, decimals = 0) {
 	const factor = Math.pow(10, decimals)
-	return Math.round(value ?? 0 * factor) / factor
+	return Math.round((value ?? 0) * factor) / factor
 }
 
 export function calculateAdjustedDay(date: Date): number {

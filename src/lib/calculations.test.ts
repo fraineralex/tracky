@@ -190,6 +190,12 @@ describe('computeDailyUserStats', () => {
 })
 
 describe('round', () => {
+	it('rounds to the requested decimal precision', () => {
+		expect(round(12.34, 1)).toBe(12.3)
+		expect(round(-12.36, 1)).toBe(-12.4)
+		expect(round(undefined, 2)).toBe(0)
+	})
+
 	it('returns integers by default', () => {
 		expect(round(1999.6)).toBe(2000)
 		expect(round(42.4)).toBe(42)
