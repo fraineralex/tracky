@@ -54,13 +54,21 @@ const GEMINI_MODELS = [
 	'gemini-3-pro-preview'
 ] as const
 
-const imageUrlPattern = /^data:(?<mime>[^;]+);base64,(?<data>.+)$/
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const imageUrlPattern =
+	/^data:(?<mime>image\/(?:jpeg|png|webp));base64,(?<data>[A-Za-z0-9+/]+={0,2})$/
 
-const decodeBase64Image = (dataUrl: string) => {
+const decodeBase64Image = (dataUrl: string, mimeType: string) => {
+	if (
+		typeof dataUrl !== 'string' ||
+		dataUrl.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 32
+	)
+		return null
 	const match = imageUrlPattern.exec(dataUrl)
-	if (!match?.groups?.data) return null
+	if (!match?.groups?.data || match.groups.mime !== mimeType) return null
 	try {
-		return Buffer.from(match.groups.data, 'base64')
+		const buffer = Buffer.from(match.groups.data, 'base64')
+		return buffer.length > 0 && buffer.length <= MAX_IMAGE_BYTES ? buffer : null
 	} catch (error) {
 		console.error('Unable to decode base64 image', error)
 		return null
@@ -100,7 +108,10 @@ const toCoreMessages = (
 			if (message.content) {
 				content.push({ type: 'text', text: message.content })
 			}
-			const buffer = decodeBase64Image(message.image.dataUrl)
+			const buffer = decodeBase64Image(
+				message.image.dataUrl,
+				message.image.mimeType
+			)
 			if (buffer) {
 				content.push({
 					type: 'image',
@@ -843,13 +854,15 @@ export async function describeEntryImage({
 	mimeType,
 	locale: localeParam
 }: DescribeImageInput): Promise<string> {
-	const buffer = decodeBase64Image(dataUrl)
 	const locale =
 		localeParam && i18n.locales.includes(localeParam as Locale)
 			? (localeParam as Locale)
 			: i18n.defaultLocale
 	const dictionary = await getDictionary(locale)
 	const fallbackLabel = dictionary.aiChat.entryImage
+	const { userId } = await auth()
+	if (!userId) return fallbackLabel
+	const buffer = decodeBase64Image(dataUrl, mimeType)
 	if (!buffer) return fallbackLabel
 	const respondInLanguage =
 		locale !== i18n.defaultLocale
