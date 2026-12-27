@@ -56,7 +56,7 @@ export default async function DiaryPage({
 			week: date.toISOString().slice(0, 10)
 		})
 		if (typeof query.entries === 'string') params.set('entries', query.entries)
-		return pathWithLocale('/diary', locale) + '?' + params
+		return pathWithLocale('/diary', locale) + '?' + params.toString()
 	}
 
 	return (
