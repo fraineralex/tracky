@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { BookOpen, Dumbbell, Utensils } from 'lucide-react'
 import { Button } from '~/components/ui/button'
+import { Input } from '~/components/ui/input'
 import {
 	Card,
 	CardContent,
@@ -108,7 +109,7 @@ export function LogDemo({ locale }: { locale: Locale }) {
 							<h2 className='font-semibold'>{t.review}</h2>
 							<label className='block space-y-2 text-sm font-medium'>
 								<span>{amountLabel}</span>
-								<input
+								<Input
 									type='number'
 									inputMode='numeric'
 									min={1}
@@ -116,7 +117,6 @@ export function LogDemo({ locale }: { locale: Locale }) {
 									required
 									value={amount}
 									onChange={event => setAmount(event.target.value)}
-									className='block w-full rounded-md border border-input bg-background px-3 py-2'
 								/>
 							</label>
 							<Button type='submit'>{t.save}</Button>
