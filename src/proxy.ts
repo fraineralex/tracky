@@ -62,6 +62,7 @@ const isPublicRoute = createLocalizedRouteMatcher([
 	'/',
 	'/sign-in(.*)',
 	'/sign-up(.*)',
+	'/demo',
 	'/privacy'
 ])
 const isOnboardingRoute = createLocalizedRouteMatcher(['/onboarding'])
