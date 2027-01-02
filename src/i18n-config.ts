@@ -20,3 +20,5 @@ export function getLocaleFromPathname(pathname: string): Locale {
 		return segment as Locale
 	return i18n.defaultLocale
 }
+
+export const LOCALE_COOKIE = 'tracky_locale'

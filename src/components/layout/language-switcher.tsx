@@ -1,6 +1,6 @@
 'use client'
 
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { Button } from '../ui/button'
 import {
 	DropdownMenu,
@@ -10,7 +10,7 @@ import {
 } from '../ui/dropdown-menu'
 import { Languages } from 'lucide-react'
 import { useDictionary } from '../providers/dictionary-provider'
-import { i18n, type Locale } from '~/i18n-config'
+import { i18n, LOCALE_COOKIE, type Locale } from '~/i18n-config'
 
 const languageNames: Record<Locale, string> = {
 	en: 'English',
@@ -20,9 +20,10 @@ const languageNames: Record<Locale, string> = {
 export function LanguageSwitcher() {
 	const { locale, dictionary } = useDictionary()
 	const pathname = usePathname()
-	const router = useRouter()
 
 	const switchLocale = (newLocale: Locale) => {
+		const secure = window.location.protocol === 'https:' ? '; Secure' : ''
+		document.cookie = `${LOCALE_COOKIE}=${newLocale}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
 		if (newLocale === locale) return
 
 		// Remove current locale prefix from pathname if present
@@ -50,7 +51,7 @@ export function LanguageSwitcher() {
 					: `/${newLocale}${pathWithoutLocale}`
 		}
 
-		router.push(newPath)
+		window.location.assign(newPath)
 	}
 
 	return (

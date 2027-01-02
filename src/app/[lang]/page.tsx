@@ -1,12 +1,85 @@
-import Image from 'next/image'
-import { Chart } from '~/components/landing/chart'
+import { LogDemo } from '~/components/landing/log-demo'
+import { buttonVariants } from '~/components/ui/button'
+import { type Metadata } from 'next'
+import Link from 'next/link'
+import { ArrowDown, CalendarDays, Dumbbell, Utensils } from 'lucide-react'
 import { GetStartedButton } from '~/components/landing/get-started'
-import Footer from '~/components/layout/footer'
-import { Button } from '~/components/ui/button'
-import ExternalLink from '~/components/ui/external-link'
-import { Github } from '~/components/ui/icons'
-import { getDictionary } from '~/get-dictionary'
-import { i18n, type Locale } from '~/i18n-config'
+import { pathWithLocale, type Locale } from '~/i18n-config'
+
+const copy = {
+	en: {
+		intro:
+			'Tell Tracky what you ate or how you trained. Keep meals, workouts and nutrition trends together in your daily diary.',
+		chat: 'Log it in your own words',
+		chatBody:
+			'Describe a meal or workout in chat and use AI to help fill in the details.',
+		manual: 'Log entries manually',
+		manualBody:
+			'Add meals and workouts yourself when you already know the details.',
+		diary: 'See it all in your diary',
+		diaryBody:
+			'Review what you logged and follow your nutrition and activity over time.',
+		repo: 'Source code',
+		contact: 'Contact',
+		privacy: 'Privacy'
+	},
+	es: {
+		intro:
+			'Cuéntale a Tracky qué comiste o cómo entrenaste. Reúne tus comidas, rutinas y tendencias de nutrición en tu diario.',
+		chat: 'Registra con tus propias palabras',
+		chatBody:
+			'Describe una comida o un entrenamiento en el chat y usa la IA para completar los detalles.',
+		manual: 'Añade entradas manualmente',
+		manualBody:
+			'Registra tus comidas y entrenamientos directamente cuando ya sepas los detalles.',
+		diary: 'Revisa todo en tu diario',
+		diaryBody:
+			'Consulta tus registros y sigue tu nutrición y actividad a lo largo del tiempo.',
+		repo: 'Código fuente',
+		contact: 'Contacto',
+		privacy: 'Privacidad'
+	}
+}
+
+export async function generateMetadata({
+	params
+}: {
+	params: Promise<{ lang: Locale }>
+}): Promise<Metadata> {
+	const { lang } = await params
+	const spanish = lang === 'es'
+	const origin = 'https://www.tracky.fit'
+	const languages = {
+		en: `${origin}/`,
+		es: `${origin}/es`,
+		'x-default': `${origin}/`
+	}
+	const canonical = spanish ? languages.es : languages.en
+	const title = spanish
+		? 'Diario de comidas y entrenamientos'
+		: 'Meal and workout diary'
+	const description = spanish ? copy.es.intro : copy.en.intro
+
+	return {
+		title,
+		description,
+		alternates: { canonical, languages },
+		openGraph: {
+			title: `${title} | Tracky`,
+			description,
+			url: canonical,
+			locale: spanish ? 'es' : 'en',
+			type: 'website',
+			images: [`${origin}/og.webp`]
+		},
+		twitter: {
+			card: 'summary_large_image',
+			title,
+			description,
+			images: [`${origin}/og.webp`]
+		}
+	}
+}
 
 export default async function HomePage({
 	params
@@ -14,76 +87,105 @@ export default async function HomePage({
 	params: Promise<{ lang: Locale }>
 }) {
 	const { lang } = await params
-	const locale = i18n.locales.includes(lang) ? lang : i18n.defaultLocale
-	const dictionary = await getDictionary(locale)
-
+	const es = lang === 'es'
+	const t = es ? copy.es : copy.en
+	const features = [
+		{ Icon: Utensils, title: t.chat, body: t.chatBody },
+		{ Icon: Dumbbell, title: t.manual, body: t.manualBody },
+		{ Icon: CalendarDays, title: t.diary, body: t.diaryBody }
+	]
 	return (
-		<section className='relative grid min-h-screen grid-cols-3 place-items-center content-center lg:h-full lg:min-h-fit lg:content-normal'>
-			<article className='col-span-3 flex flex-col pb-10 lg:col-span-2'>
-				<h2 className='text-center font-serif text-[5.5rem] font-bold lg:text-7xl'>
-					<span
-						className='mb-2 block text-nowrap text-[6rem] tracking-wide text-wood-950 dark:text-wood-100 lg:mb-6 lg:text-7xl'
-						style={{ lineHeight: 1 }}
-					>
-						{dictionary.landing.hero.smart}
-						<span className='block md:inline-block lg:ms-5'>
-							{dictionary.landing.hero.simple}
-						</span>
-					</span>{' '}
-					<span
-						className='block tracking-tight text-green-600 dark:text-green-500 md:text-nowrap'
-						style={{ lineHeight: 1 }}
-					>
-						{dictionary.landing.hero.fitnessTracking}
+		<div className='mx-auto w-full min-w-0 max-w-6xl pt-5 sm:pt-8'>
+			<section className='relative isolate overflow-hidden rounded-[2rem] bg-[#eff6e9] px-3 pb-4 pt-12 text-center dark:bg-[#13251e] sm:px-10 sm:pb-10 sm:pt-16 lg:pt-20'>
+				<div
+					aria-hidden='true'
+					className='pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_0%,#dcebc7,transparent_65%)] opacity-80 dark:bg-[radial-gradient(ellipse_at_50%_0%,#254635,transparent_65%)]'
+				/>
+				<h1 className='mx-auto max-w-4xl font-serif text-[clamp(2.65rem,7vw,6rem)] font-medium leading-[0.99] tracking-[-0.055em] text-[#172f26] dark:text-emerald-50'>
+					{es ? 'Registra tu día.' : 'Log your day.'}
+					<br />
+					<span className='text-[#366744] dark:text-[#b8de9b]'>
+						{es ? 'Mira tu progreso.' : 'See your progress.'}
 					</span>
-				</h2>
-				<h3 className='mt-8 hidden text-pretty pe-5 text-center text-2xl font-normal text-neutral-950 dark:text-neutral-50 md:block lg:text-3xl'>
-					{dictionary.landing.hero.tagline}
-				</h3>
-				<div className='mt-10 flex h-full place-content-center items-center space-x-3 pb-10 lg:mt-20 lg:space-x-10'>
+				</h1>
+				<p className='mx-auto mt-5 max-w-xl text-pretty px-2 text-base leading-relaxed text-[#365143] dark:text-emerald-100/80 sm:text-lg'>
+					{t.intro}
+				</p>
+				<div className='mt-6 flex flex-wrap justify-center gap-3'>
 					<GetStartedButton />
-					<Button
-						asChild
-						variant='outline'
-						size='lg'
-						className='group h-12 cursor-pointer border-slate-600 px-4 hover:bg-slate-300/80 dark:border-neutral-500 dark:hover:bg-neutral-600'
+					<a
+						href='#demo'
+						className={buttonVariants({
+							variant: 'outline',
+							className: 'h-12 gap-2 rounded-full px-5'
+						})}
 					>
-						<ExternalLink
-							className='flex items-center space-x-2'
-							href='https://github.com/fraineralex/tracky'
-						>
-							<Github className='h-5 w-5 duration-100 ease-in-out group-hover:scale-110' />
-							<i className='text-base font-medium not-italic'>
-								{dictionary.landing.hero.starOnGithub}
-							</i>
-						</ExternalLink>
-					</Button>
+						{es ? 'Probar un registro' : 'Try a sample entry'}
+						<ArrowDown aria-hidden='true' size={16} />
+					</a>
 				</div>
-			</article>
-			<div className='hidden flex-col place-content-center lg:flex'>
-				<figure className='z-10 max-w-96 items-center p-3 pb-0 md:p-0 lg:max-w-128'>
-					<picture>
-						<Image
-							src='https://pub-f159aa4256dd4a64ae2f0c18d87e674e.r2.dev/banner.avif'
-							alt='banner image'
-							height={252}
-							width={400}
-							className='h-auto w-full'
-							priority
-							loading='eager'
-							fetchPriority='high'
-						/>
-						<source
-							srcSet='https://pub-f159aa4256dd4a64ae2f0c18d87e674e.r2.dev/banner.webp'
-							type='image/webp'
-						/>
-					</picture>
-				</figure>
-				<article className='z-10 mt-1 flex min-h-40 place-content-center ps-16'>
-					<Chart dictionary={dictionary.landing.chart} />
-				</article>
-			</div>
-			<Footer className='absolute -left-12 bottom-0 py-6' showMadeBy />
-		</section>
+				<div
+					id='demo'
+					tabIndex={-1}
+					className='mx-auto mt-8 max-w-3xl scroll-mt-5 text-left sm:mt-10'
+				>
+					<LogDemo locale={lang} />
+				</div>
+			</section>
+			<section className='px-2 py-14 sm:px-8 sm:py-20'>
+				<h2 className='max-w-2xl text-pretty font-serif text-4xl font-medium tracking-tight sm:text-5xl'>
+					{es
+						? 'Comidas, entrenamientos y progreso en un diario.'
+						: 'Meals, workouts, and progress in one diary.'}
+				</h2>
+				<div className='mt-8 grid gap-3 md:grid-cols-3'>
+					{features.map(({ Icon, title, body }) => (
+						<article
+							key={title}
+							className='rounded-2xl border border-border bg-card p-5 sm:p-6'
+						>
+							<span className='grid size-10 place-items-center rounded-xl bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'>
+								<Icon aria-hidden='true' size={19} />
+							</span>
+							<h3 className='mt-4 text-base font-semibold'>{title}</h3>
+							<p className='mt-2 text-sm leading-relaxed text-muted-foreground'>
+								{body}
+							</p>
+						</article>
+					))}
+				</div>
+			</section>
+			<section className='flex flex-wrap items-center justify-between gap-5 rounded-[1.5rem] bg-[#18372b] p-6 text-emerald-50 sm:p-9'>
+				<h2 className='max-w-xl text-pretty font-serif text-3xl font-medium tracking-tight sm:text-4xl'>
+					{es
+						? 'Empieza con tu próxima comida o entrenamiento.'
+						: 'Start with your next meal or workout.'}
+				</h2>
+				<GetStartedButton />
+			</section>
+			<footer className='mt-10 flex flex-wrap items-center justify-between gap-4 border-t px-2 py-6 text-sm'>
+				<span className='font-serif text-lg font-bold'>tracky</span>
+				<div className='flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground'>
+					<a
+						className='hover:text-foreground hover:underline'
+						href='https://github.com/fraineralex/tracky'
+					>
+						{t.repo}
+					</a>
+					<a
+						className='hover:text-foreground hover:underline'
+						href='mailto:hi@tracky.fit'
+					>
+						{t.contact}
+					</a>
+					<Link
+						className='hover:text-foreground hover:underline'
+						href={pathWithLocale('/privacy', lang)}
+					>
+						{t.privacy}
+					</Link>
+				</div>
+			</footer>
+		</div>
 	)
 }

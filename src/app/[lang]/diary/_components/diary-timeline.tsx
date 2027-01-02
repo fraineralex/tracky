@@ -2,7 +2,6 @@
 
 import { type DiaryEntry, type EntryType } from '~/types/diary'
 import { TimelineEntry } from './timeline-entry'
-import { format } from 'date-fns'
 import { Header } from './header'
 import { type DailyUserStats } from '~/types'
 import { DailySummary } from './daily-summary'
@@ -17,8 +16,13 @@ export function DiaryTimeline({
 	diaryEntries: DiaryEntry[]
 	userDailyResume: Record<string, DailyUserStats>
 }) {
-	const { dictionary } = useDictionary()
+	const { dictionary, locale } = useDictionary()
 	const searchParams = useSearchParams()
+	const dateLabel = new Intl.DateTimeFormat(locale, {
+		dateStyle: 'long',
+		timeZone: 'UTC'
+	})
+	const displayDate = (date: Date) => dateLabel.format(date)
 	const [selectedDate, setSelectedDate] = React.useState<string>('all')
 	const [selectedDiaryGroup, setSelectedDiaryGroup] =
 		React.useState<string>('all')
@@ -38,13 +42,13 @@ export function DiaryTimeline({
 				(selectedEntries.includes('updates') &&
 					updateEntries.includes(entry.type))) &&
 			(selectedDate === 'all' ||
-				format(entry.createdAt, 'MMMM do, yyyy') === selectedDate) &&
+				entry.createdAt.toISOString().slice(0, 10) === selectedDate) &&
 			(selectedDiaryGroup === 'all' || entry.diaryGroup === selectedDiaryGroup)
 	)
 
 	const groupedEntries = filteredEntries.reduce(
 		(groups, entry) => {
-			const date = format(entry.createdAt, 'MMMM do, yyyy')
+			const date = entry.createdAt.toISOString().slice(0, 10)
 			const bucket = (groups[date] ??= [])
 			bucket.push(entry)
 			return groups
@@ -53,13 +57,14 @@ export function DiaryTimeline({
 	)
 
 	const availableDates = [
-		...new Set(diaryEntries.map(e => format(e.createdAt, 'MMMM do, yyyy')))
+		...new Set(diaryEntries.map(e => e.createdAt.toISOString().slice(0, 10)))
 	]
 
 	return (
 		<div className='space-y-8'>
 			<Header
 				availableDates={availableDates}
+				formatDate={date => displayDate(new Date(date))}
 				selectedTypes={selectedEntries}
 				setSelectedDate={setSelectedDate}
 				setSelectedDiaryGroup={setSelectedDiaryGroup}
@@ -69,7 +74,9 @@ export function DiaryTimeline({
 				<div key={date} className='overflow-hidden rounded-lg shadow-md'>
 					<div className='flex items-center px-6 py-4'>
 						<div className='h-px flex-grow bg-foreground'></div>
-						<h3 className='px-4 text-sm font-normal text-foreground'>{date}</h3>
+						<h3 className='px-4 text-sm font-normal text-foreground'>
+							{displayDate(new Date(date))}
+						</h3>
 						<div className='h-px flex-grow bg-foreground'></div>
 					</div>
 					<div className='divide-y'>

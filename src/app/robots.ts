@@ -1,15 +1,8 @@
-import { env } from '~/env'
+import { type MetadataRoute } from 'next'
 
-export default function robots() {
-	const DOMAIN = env.DOMAIN
+export default function robots(): MetadataRoute.Robots {
 	return {
-		rules: [
-			{
-				userAgent: '*',
-				allow: ['/']
-			}
-		],
-		sitemap: `${DOMAIN}/sitemap.xml`,
-		host: DOMAIN
+		rules: { userAgent: '*', allow: '/' },
+		sitemap: 'https://www.tracky.fit/sitemap.xml'
 	}
 }

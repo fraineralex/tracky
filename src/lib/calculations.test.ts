@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
 	calculateAdjustedDay,
+	calculateAge,
 	calculateDuration,
 	calculateEnergyBurned,
 	calculateGoalProgress,
@@ -89,9 +90,7 @@ describe('calculateNutritionalNeeds', () => {
 		expect(needs.calories.consumed).toBe(0)
 
 		const macroCalories =
-			needs.protein.needed * 4 +
-			needs.carbs.needed * 4 +
-			needs.fats.needed * 9
+			needs.protein.needed * 4 + needs.carbs.needed * 4 + needs.fats.needed * 9
 		expect(macroCalories).toBeGreaterThanOrEqual(needs.calories.needed - 15)
 		expect(macroCalories).toBeLessThanOrEqual(needs.calories.needed + 15)
 	})
@@ -177,6 +176,27 @@ describe('calculateAdjustedDay', () => {
 })
 
 describe('computeDailyUserStats', () => {
+	it('uses the most recent measurement on or before the date without reordering history', () => {
+		const weights = [...baseUser.weights].reverse()
+		const date = new Date('2024-07-01')
+		const stats = computeDailyUserStats({ ...baseUser, weights, date })
+		expect(stats).toEqual(
+			computeDailyUserStats({ ...baseUser, weights: weights.slice(0, 1), date })
+		)
+		expect(weights).toEqual([...baseUser.weights].reverse())
+	})
+
+	it('ignores a single measurement dated after the requested date', () => {
+		const date = new Date('2023-12-31')
+		expect(
+			computeDailyUserStats({
+				...baseUser,
+				weights: baseUser.weights.slice(0, 1),
+				date
+			})
+		).toEqual(computeDailyUserStats({ ...baseUser, weights: [], date }))
+	})
+
 	it('uses historical metrics for the requested date', () => {
 		const stats = computeDailyUserStats({
 			...baseUser,
@@ -190,8 +210,19 @@ describe('computeDailyUserStats', () => {
 })
 
 describe('round', () => {
+	it('rounds to the requested decimal precision', () => {
+		expect(round(12.34, 1)).toBe(12.3)
+		expect(round(-12.36, 1)).toBe(-12.4)
+		expect(round(undefined, 2)).toBe(0)
+	})
+
 	it('returns integers by default', () => {
 		expect(round(1999.6)).toBe(2000)
 		expect(round(42.4)).toBe(42)
 	})
+})
+
+it('uses completed years on either side of a birthday', () => {
+	expect(calculateAge('1990-06-15', new Date(2024, 5, 14))).toBe(33)
+	expect(calculateAge('1990-06-15', new Date(2024, 5, 15))).toBe(34)
 })
